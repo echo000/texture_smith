@@ -112,6 +112,15 @@ format = "Rgba8Unorm"
 - `suffix` (required) - Filename suffix to search for (e.g., "_a" for "texture_a.png")
 - `description` (required) - Description of this input
 - `required` (optional, default: true) - Whether this input must exist
+- `address_mode` (optional, default: `"clamp_to_edge"`) - Sampling outside the 0..1 UV range: `"clamp_to_edge"`, `"repeat"`, or `"mirror_repeat"`
+
+#### [[parameters]] Section (optional, repeatable)
+
+- `name` (required) - Parameter name matching the WGSL uniform field
+- `type` (required) - Parameter data type; currently `"float"`
+- `control` (optional, default: `"slider"`) - UI editor: `"slider"` or numeric `"text"`
+- `default`, `min`, `max` (required) - Default value and valid range
+- `description` (required) - Label shown in the UI
 
 #### [[outputs]] Section (required, repeatable)
 
