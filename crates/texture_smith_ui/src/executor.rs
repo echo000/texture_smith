@@ -14,8 +14,7 @@ impl iced::Executor for Executor {
     {
         Ok(Self {
             inner: ThreadPool::builder()
-                // Limit the thread count to 2 to prevent resource starvation.
-                .pool_size(2)
+                .pool_size(4)
                 .create()?,
         })
     }

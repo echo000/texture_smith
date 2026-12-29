@@ -31,3 +31,11 @@ pub use types::{
     ImageFormat, InputConfig, OutputConfig, ShaderConfig, ShaderError, ShaderMetadata,
     ShaderParameter, ShaderResult,
 };
+
+/// Eagerly initializes the shared GPU device and queue on the calling thread.
+///
+/// Calling this on the main thread before opening UI windows avoids concurrent
+/// Vulkan/DXGI adapter initialization deadlocks on Windows drivers.
+pub fn initialize_gpu() {
+    let _ = porter_gpu::gpu_instance();
+}

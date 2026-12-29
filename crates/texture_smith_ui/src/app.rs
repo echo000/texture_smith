@@ -21,8 +21,7 @@ impl App {
 
         let task = Task::batch([
             main_window_task.discard(),
-            crate::fonts::load().map(|result| Message::Main(MainMessage::FontLoaded(result))),
-            Task::perform(load_settings(), Message::SettingsLoaded),
+            crate::components::texture_converter::TextureSplitter::initialize(),
         ]);
 
         let ui = Self { state, main_window };
@@ -100,11 +99,9 @@ impl App {
                     .await
                     .expect("Failed to initialize controller!");
 
-                loop {
-                    while let Some(message) = rx.next().await {
-                        let result = output.send(message).await;
-                        debug_assert!(result.is_ok());
-                    }
+                while let Some(message) = rx.next().await {
+                    let result = output.send(message).await;
+                    debug_assert!(result.is_ok());
                 }
             })
         });
@@ -137,12 +134,8 @@ impl App {
     }
 
     /// Occurs when a window opens.
-    fn on_window_opened(&mut self, id: window::Id) -> Task<Message> {
-        if id == self.main_window.id {
-            Task::done(Message::Main(MainMessage::Show))
-        } else {
-            Task::none()
-        }
+    fn on_window_opened(&mut self, _id: window::Id) -> Task<Message> {
+        Task::none()
     }
 
     /// Occurs when the global controller is initialized.
@@ -182,19 +175,34 @@ impl App {
         // Initialize system specific workarounds.
         system::initialize_workarounds();
 
-        let state = AppState::new();
+        // Initialize shared processing GPU on the main thread before opening windows
+        // to prevent concurrent Vulkan/DXGI adapter deadlocks on Windows drivers.
+        texture_smith_core::initialize_gpu();
+
+        let mut state = AppState::new();
+        state.settings = crate::Settings::load();
+        tracing::info!("Settings loaded successfully");
+
+        let settings = iced::Settings {
+            id: None,
+            fonts: Vec::new(),
+            default_font: crate::fonts::JETBRAINS_MONO,
+            default_text_size: iced::Pixels(16.0),
+            antialiasing: true,
+            #[cfg(target_os = "windows")]
+            vsync: false,
+            #[cfg(not(target_os = "windows"))]
+            vsync: true,
+        };
 
         iced::daemon(App::title, App::update, App::view)
+            .settings(settings)
+            .executor::<crate::executor::Executor>()
             .subscription(App::subscription)
             .theme(App::theme)
             .font(include_bytes!("./fonts/JetBrainsMonoNL-Regular.ttf"))
-            .default_font(crate::fonts::JETBRAINS_MONO)
             .run_with(move || App::new(state))
     }
-}
-
-async fn load_settings() -> crate::Settings {
-    crate::Settings::load()
 }
 
 async fn save_settings(settings: crate::Settings) {

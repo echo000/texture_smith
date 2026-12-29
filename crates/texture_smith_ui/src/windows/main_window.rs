@@ -8,7 +8,6 @@ use iced::widget::container;
 use iced::widget::{button, column, horizontal_rule, pick_list, row, text};
 
 use iced::window;
-use iced::window::Mode;
 use iced::window::Position;
 
 use iced::Alignment;
@@ -36,11 +35,9 @@ pub struct MainWindow {
 #[derive(Debug, Clone)]
 pub enum MainMessage {
     UI(Event),
-    Show,
     TextureSplitter(TextureSplitterMessage),
     ShowAbout,
     HideAbout,
-    FontLoaded(Result<(), iced::font::Error>),
 }
 
 impl MainWindow {
@@ -52,7 +49,7 @@ impl MainWindow {
             size: Size::new(960.0, 860.0),
             position: Position::Centered,
             min_size: Some(Size::new(780.0, 720.0)),
-            visible: false,
+            visible: true,
             resizable: true,
             //icon,
             ..Default::default()
@@ -80,7 +77,6 @@ impl MainWindow {
 
         match message {
             UI(event) => self.on_ui(state, event),
-            Show => self.on_show(),
             TextureSplitter(message) => self.texture_splitter.update(message),
             ShowAbout => {
                 self.show_about = true;
@@ -88,12 +84,6 @@ impl MainWindow {
             }
             HideAbout => {
                 self.show_about = false;
-                Task::none()
-            }
-            FontLoaded(result) => {
-                if let Err(e) = result {
-                    tracing::error!("Failed to load font: {:#?}", e);
-                }
                 Task::none()
             }
         }
@@ -187,10 +177,7 @@ impl MainWindow {
 
     /// Occurs when the window has opened.
     fn on_opened(&mut self) -> Task<Message> {
-        Task::batch([
-            Task::done(Message::WindowOpened(self.id)),
-            TextureSplitter::initialize(),
-        ])
+        Task::done(Message::WindowOpened(self.id))
     }
 
     /// Occurs when the window is closed.
@@ -227,11 +214,6 @@ impl MainWindow {
         state.file_hovered = false;
 
         result
-    }
-
-    /// Shows the main window.
-    fn on_show(&mut self) -> Task<Message> {
-        window::set_mode(self.id, Mode::Windowed)
     }
 }
 

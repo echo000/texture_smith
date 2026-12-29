@@ -5,11 +5,17 @@
 //! This module provides functionality to:
 //! - Find and load shader files from the shaders directory
 //! - Parse shader configuration (TOML)
-//! - Validate WGSL shader code syntax
-//! - Initialize GPU device for shader validation
+//! - Validate WGSL shader code syntax against the shared GPU device
 
 use crate::types::ShaderConfig;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Serializes error-scope push/pop on the shared `wgpu::Device` during shader validation.
+fn validation_lock() -> &'static futures::lock::Mutex<()> {
+    static LOCK: OnceLock<futures::lock::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| futures::lock::Mutex::new(()))
+}
 
 /// Result type for shader operations
 pub type ShaderResult<T> = Result<T, String>;
@@ -22,7 +28,7 @@ pub type ShaderResult<T> = Result<T, String>;
 ///
 /// # Returns
 /// - `Ok((Vec<ShaderConfig>, usize))` - Loaded shaders and failed count
-/// - `Err(String)` - Error message if shader directory not found or GPU init fails
+/// - `Err(String)` - Error message if shader directory not found
 pub async fn load_shaders() -> ShaderResult<(Vec<ShaderConfig>, usize)> {
     let shaders_dir = find_shaders_directory()?;
     load_shaders_from_dir(&shaders_dir).await
@@ -32,7 +38,7 @@ pub async fn load_shaders() -> ShaderResult<(Vec<ShaderConfig>, usize)> {
 pub async fn load_shaders_from_dir(shaders_dir: &Path) -> ShaderResult<(Vec<ShaderConfig>, usize)> {
     tracing::info!("Starting shader loading process...");
 
-    let (device, _queue) = initialize_gpu_device().await?;
+    let device = porter_gpu::gpu_instance().device();
     tracing::info!("Loading shaders from: {}", shaders_dir.display());
 
     let shader_files = discover_shader_files(shaders_dir)?;
@@ -45,7 +51,7 @@ pub async fn load_shaders_from_dir(shaders_dir: &Path) -> ShaderResult<(Vec<Shad
     let mut failed_count = 0;
 
     for shader_path in shader_files {
-        match load_and_validate_shader(&shader_path, &device).await {
+        match load_and_validate_shader(&shader_path, device).await {
             Ok(shader) => loaded_shaders.push(shader),
             Err(e) => {
                 tracing::error!("Failed to load shader {:?}: {}", shader_path, e);
@@ -61,37 +67,6 @@ pub async fn load_shaders_from_dir(shaders_dir: &Path) -> ShaderResult<(Vec<Shad
     );
 
     Ok((loaded_shaders, failed_count))
-}
-
-/// Initialize GPU device for shader validation
-///
-/// Creates a temporary GPU device used only for validating shader syntax.
-/// This device is not used for actual rendering.
-async fn initialize_gpu_device() -> ShaderResult<(wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::all(),
-        ..Default::default()
-    });
-
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: None,
-            force_fallback_adapter: false,
-        })
-        .await
-        .map_err(|_| "Failed to find suitable GPU adapter for shader validation".to_string())?;
-
-    adapter
-        .request_device(&wgpu::DeviceDescriptor {
-            label: Some("Shader Validation Device"),
-            required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::default(),
-            memory_hints: wgpu::MemoryHints::default(),
-            trace: Default::default(),
-        })
-        .await
-        .map_err(|e| format!("Failed to create GPU device for shader validation: {e}"))
 }
 
 /// Find the shaders directory in various possible locations
@@ -173,7 +148,7 @@ async fn load_and_validate_shader(
     shader_config.shader_path = shader_wgsl.clone();
 
     // Validate the shader code
-    validate_shader_code(&shader_wgsl, device)?;
+    validate_shader_code(&shader_wgsl, device).await?;
 
     // Validate config consistency
     validate_shader_config(&shader_config)?;
@@ -185,23 +160,22 @@ async fn load_and_validate_shader(
 
 /// Validate shader WGSL code
 ///
-/// Attempts to compile the shader to check for syntax errors.
-/// Uses panic catching to handle compilation failures gracefully.
-fn validate_shader_code(shader_path: &Path, device: &wgpu::Device) -> ShaderResult<()> {
+/// Attempts to compile the shader inside a `wgpu` validation error scope so
+/// syntax/type errors are returned cleanly even when `panic = "abort"` is enabled.
+async fn validate_shader_code(shader_path: &Path, device: &wgpu::Device) -> ShaderResult<()> {
     let shader_code = std::fs::read_to_string(shader_path)
         .map_err(|e| format!("Failed to read shader file: {e}"))?;
 
-    // Try to create a shader module to validate the code
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Validation Shader"),
-            source: wgpu::ShaderSource::Wgsl(shader_code.into()),
-        })
-    }));
+    let _guard = validation_lock().lock().await;
+    device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let _module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Validation Shader"),
+        source: wgpu::ShaderSource::Wgsl(shader_code.into()),
+    });
 
-    match result {
-        Ok(_) => Ok(()),
-        Err(_) => Err("Shader compilation failed - invalid WGSL syntax".to_string()),
+    match device.pop_error_scope().await {
+        None => Ok(()),
+        Some(error) => Err(format!("Shader compilation failed: {error}")),
     }
 }
 
