@@ -41,6 +41,22 @@ fn apply_specular_intensity(value: f32, intensity: f32) -> f32 {
     return clamp(value * intensity, 0.0, 1.0);
 }
 
+// The app binds an all-white texture when no specular is loaded. One white pixel
+// can be real specular (chrome, silver), so check a grid across the whole texture.
+fn specular_is_placeholder() -> bool {
+    let size = textureDimensions(specular_texture);
+    for (var y = 0u; y < 16u; y++) {
+        for (var x = 0u; x < 16u; x++) {
+            let coord = vec2<u32>((size.x * (2u * x + 1u)) / 32u, (size.y * (2u * y + 1u)) / 32u);
+            let texel = textureLoad(specular_texture, coord, 0).rgb;
+            if (any(texel < vec3<f32>(0.999))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     // Sample colour texture (main input - always present)
@@ -55,7 +71,12 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
 
     // Detect if optional textures are present by checking if they're non-zero
     // (Default white texture will have all 1.0 values)
-    let has_specular = specular.r < 0.99 || specular.g < 0.99 || specular.b < 0.99;
+    // Specular only matters on near-black colour, so the grid check is skipped elsewhere
+    let near_black = all(colour.rgb < vec3<f32>(0.149));
+    var has_specular = any(specular < vec3<f32>(0.999));
+    if (!has_specular && near_black) {
+        has_specular = !specular_is_placeholder();
+    }
     let has_occlusion = occlusion.r < 0.99 || occlusion.g < 0.99 || occlusion.b < 0.99;
 
     var result: vec3<f32>;

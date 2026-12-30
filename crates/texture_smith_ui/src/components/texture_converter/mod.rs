@@ -6,6 +6,8 @@
 
 mod state;
 
+use state::parse_parameter;
+
 // Re-export state
 pub use state::TextureConverterState;
 
@@ -127,21 +129,16 @@ impl TextureSplitter {
                     .or_default()
                     .insert(param_name.clone(), text_value.clone());
 
-                let parsed_value = text_value.parse::<f32>().ok().filter(|value| {
-                    value.is_finite()
-                        && self
-                            .state
-                            .get_selected_shader()
-                            .and_then(|shader| {
-                                shader
-                                    .parameters
-                                    .into_iter()
-                                    .find(|parameter| parameter.name == param_name)
-                            })
-                            .is_some_and(|parameter| {
-                                *value >= parameter.min && *value <= parameter.max
-                            })
-                });
+                let parsed_value = self
+                    .state
+                    .get_selected_shader()
+                    .and_then(|shader| {
+                        shader
+                            .parameters
+                            .into_iter()
+                            .find(|parameter| parameter.name == param_name)
+                    })
+                    .and_then(|parameter| parse_parameter(&parameter, &text_value));
 
                 if let Some(value) = parsed_value {
                     self.state
@@ -150,6 +147,12 @@ impl TextureSplitter {
                         .or_default()
                         .insert(param_name, value);
                     return self.schedule_parameter_processing();
+                }
+
+                // Drop any half-typed value still waiting to be processed ("30" while typing "300")
+                self.state.parameter_debounce_generation += 1;
+                if let Some(warning) = self.state.invalid_parameter_warning() {
+                    self.state.status = StatusMessage::warning(warning);
                 }
 
                 Task::none()
@@ -472,10 +475,17 @@ impl TextureSplitter {
         }
 
         // ── Buttons ───────────────────────────────────────────────────────────
+        // A generator's preview must match its text boxes before it can be saved
+        let has_invalid_value = self
+            .state
+            .get_selected_shader()
+            .is_some_and(|shader| shader.is_generator())
+            && self.state.invalid_parameter_warning().is_some();
+
         let buttons = vec![
             create_save_all_button(
                 self.state.is_saving,
-                !self.state.output_buffers.is_empty(),
+                !self.state.output_buffers.is_empty() && !has_invalid_value,
                 TextureSplitterMessage::SaveAllPressed,
             ),
             create_clear_button(TextureSplitterMessage::ClearPressed),
@@ -552,6 +562,15 @@ impl TextureSplitter {
                 }
                 self.state.shaders = shaders;
                 self.state.shaders_loading = false;
+
+                // Reloading can land on a generator shader, which needs no input
+                if self
+                    .state
+                    .get_selected_shader()
+                    .is_some_and(|shader| shader.is_generator())
+                {
+                    return self.trigger_merge_from_slots();
+                }
             }
             Err(e) => {
                 self.state.status = StatusMessage::error(format!("Error loading shaders: {e}"));
@@ -575,6 +594,15 @@ impl TextureSplitter {
 
             // Clear outputs when switching shaders
             self.state.clear_outputs();
+
+            // Ignore results still on their way from the previous shader
+            self.state.merge_generation += 1;
+            self.state.parameter_debounce_generation += 1;
+
+            // Generator shaders need no input, so show their image straight away
+            if shader.is_generator() {
+                return self.trigger_merge_from_slots();
+            }
         }
 
         Task::none()
@@ -729,16 +757,32 @@ impl TextureSplitter {
     ///
     /// Saves all outputs with auto-generated filenames to the same directory
     /// as the first input image, using the currently selected image format.
+    /// Generator shaders have no input image, so they save to an `output`
+    /// folder next to the executable instead.
     fn on_save_all(&mut self) -> Task<Message> {
         if !self.state.is_saving && !self.state.output_buffers.is_empty() {
-            // Get the directory from the first input slot
-            let folder_path = match self
+            let is_generator = self
                 .state
-                .input_slots
-                .first()
-                .and_then(|slot| slot.get_directory())
-            {
+                .get_selected_shader()
+                .is_some_and(|shader| shader.is_generator());
+
+            // Get the directory from the first input slot
+            let folder_path = if is_generator {
+                generator_output_directory()
+            } else {
+                self.state
+                    .input_slots
+                    .first()
+                    .and_then(|slot| slot.get_directory())
+            };
+
+            let folder_path = match folder_path {
                 Some(dir) => dir,
+                None if is_generator => {
+                    self.state.status =
+                        StatusMessage::error("Could not find the folder the app is running from.");
+                    return Task::none();
+                }
                 None => {
                     self.state.status =
                         StatusMessage::error("No input image path available. Load an image first.");
@@ -794,6 +838,17 @@ impl TextureSplitter {
         self.state.clear_outputs();
         self.state.status = StatusMessage::info("Cleared all images.");
         tracing::info!("Cleared all loaded images");
+
+        // Generator shaders go back to their default values and blank image
+        if let Some(shader) = self
+            .state
+            .get_selected_shader()
+            .filter(|shader| shader.is_generator())
+        {
+            self.state.reset_parameters(&shader);
+            return self.trigger_merge_from_slots();
+        }
+
         Task::none()
     }
 
@@ -916,7 +971,11 @@ impl TextureSplitter {
                         .into_iter()
                         .zip(shader.outputs.iter())
                         .map(|((buffer, _desc), output_config)| {
-                            let description = format!("{}{}", base_filename, output_config.suffix);
+                            let description = if shader.is_generator() {
+                                generator_filename(&output_config.suffix, &buffer)
+                            } else {
+                                format!("{}{}", base_filename, output_config.suffix)
+                            };
                             (buffer, description)
                         })
                         .collect()
@@ -934,6 +993,10 @@ impl TextureSplitter {
                 } else {
                     self.state.status = StatusMessage::success("Processing complete");
                 }
+
+                if let Some(warning) = self.state.invalid_parameter_warning() {
+                    self.state.status = StatusMessage::warning(warning);
+                }
             }
             Err(e) => {
                 self.state.status = StatusMessage::error(format!("Processing failed: {e}"));
@@ -942,6 +1005,23 @@ impl TextureSplitter {
 
         Task::none()
     }
+}
+
+/// Folder for textures made by generator shaders: `output` next to the executable.
+fn generator_output_directory() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join("output"))
+}
+
+/// Name a generated texture after its size and colour, so different textures
+/// don't overwrite each other (e.g. `generated_512x512_255-0-0-255`).
+fn generator_filename(suffix: &str, buffer: &ImageBuffer) -> String {
+    let [r, g, b, a] = buffer.get_pixel(0, 0).unwrap_or_default();
+    format!(
+        "{suffix}_{}x{}_{r}-{g}-{b}-{a}",
+        buffer.width(),
+        buffer.height()
+    )
 }
 
 impl Default for TextureSplitter {

@@ -7,50 +7,56 @@ version = "1.0.0"
 [[parameters]]
 name = "Width"
 type = "int"
+control = "text"
 default = 512.0
 min = 1.0
 max = 8192.0
-description = "Output texture width"
+description = "Width (1-8192)"
 
 [[parameters]]
 name = "Height"
 type = "int"
+control = "text"
 default = 512.0
 min = 1.0
 max = 8192.0
-description = "Output texture height"
+description = "Height (1-8192)"
 
 [[parameters]]
 name = "Red"
-type = "float"
+type = "int"
+control = "text"
 default = 255.0
 min = 0.0
 max = 255.0
-description = "Red Channel Value"
+description = "Red (0-255)"
 
 [[parameters]]
 name = "Green"
-type = "float"
+type = "int"
+control = "text"
 default = 255.0
 min = 0.0
 max = 255.0
-description = "Green Channel Value"
+description = "Green (0-255)"
 
 [[parameters]]
 name = "Blue"
-type = "float"
+type = "int"
+control = "text"
 default = 255.0
 min = 0.0
 max = 255.0
-description = "Blue Channel Value"
+description = "Blue (0-255)"
 
 [[parameters]]
 name = "Alpha"
-type = "float"
+type = "int"
+control = "text"
 default = 255.0
 min = 0.0
 max = 255.0
-description = "Alpha Channel Value"
+description = "Alpha (0-255)"
 
 [[outputs]]
 entry_point = "fs_main"

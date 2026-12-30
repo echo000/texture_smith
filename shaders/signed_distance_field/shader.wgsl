@@ -16,8 +16,13 @@ var input_sampler: sampler;
 // Used in Call of Duty: IW8+ (Modern Warfare 2019 and later)
 // Commonly used for text rendering or vector-like effects
 
-// Smoothing factor for edge anti-aliasing
-const SMOOTHING: f32 = 0.015625; // 1/64
+// Parameters uniform buffer (group 1)
+struct Parameters {
+    smoothing: f32, // Edge anti-aliasing width, default 1/64
+}
+
+@group(1) @binding(0)
+var<uniform> params: Parameters;
 
 // Smoothstep interpolation function
 // Provides smooth hermite interpolation between edge0 and edge1
@@ -37,7 +42,9 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
 
     // Apply smoothstep to create anti-aliased edges
     // The smoothstep transitions smoothly from 0 to 1 around the 0.5 threshold
-    let alpha = smoothstep(0.5 - SMOOTHING, 0.5 + SMOOTHING, distance_value);
+    // Keep a tiny minimum width so a smoothing of 0 gives a hard edge, not 0/0
+    let smoothing = max(params.smoothing, 0.0001);
+    let alpha = smoothstep(0.5 - smoothing, 0.5 + smoothing, distance_value);
 
     // Clamp to ensure valid range (smoothstep should already do this, but be safe)
     let clamped_alpha = clamp(alpha, 0.0, 1.0);

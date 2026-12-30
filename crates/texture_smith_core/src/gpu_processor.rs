@@ -22,7 +22,7 @@ pub type GpuResult<T> = Result<T, String>;
 /// Process images using the specified shader configuration
 ///
 /// # Arguments
-/// * `images` - Input images to process
+/// * `images` - Input images to process (empty for generator shaders)
 /// * `shader_config` - Shader configuration with inputs/outputs/parameters
 /// * `parameter_values` - User-defined parameter values for the shader
 ///
@@ -34,9 +34,13 @@ pub async fn process_images(
     shader_config: ShaderConfig,
     parameter_values: HashMap<String, f32>,
 ) -> GpuResult<Vec<(ImageBuffer, String)>> {
-    if images.is_empty() {
-        return Err("No images provided".to_string());
-    }
+    // Output size comes from the first image, or the parameters of a generator shader
+    let (width, height) = match images.first() {
+        Some(image) => image.dimensions(),
+        None => shader_config
+            .generator_size(&parameter_values)
+            .ok_or_else(|| "No images provided".to_string())?,
+    };
 
     // Load shader code
     let fragment_shader_code = load_shader_code(&shader_config.shader_path)?;
@@ -51,8 +55,6 @@ pub async fn process_images(
     let fragment_shader =
         create_fragment_shader(device, &fragment_shader_code, &shader_config.shader.name)?;
 
-    // Get dimensions from first image
-    let (width, height) = images[0].dimensions();
     let texture_size = wgpu::Extent3d {
         width,
         height,

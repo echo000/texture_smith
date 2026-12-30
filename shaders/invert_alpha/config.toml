@@ -1,0 +1,15 @@
+[shader]
+name = "Invert Alpha"
+description = "Inverts the alpha channel (1.0 - A) while preserving RGB"
+version = "1.0.0"
+
+[[inputs]]
+suffix = "_input"
+description = "Input texture (required)"
+required = true
+
+[[outputs]]
+entry_point = "fs_main"
+suffix = "_inverted_alpha"
+description = "Inverted Alpha"
+format = "Rgba8Unorm"

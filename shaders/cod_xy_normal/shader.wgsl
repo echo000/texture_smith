@@ -15,7 +15,7 @@ var input_sampler: sampler;
 // Reconstructs the Z component of a CoD DXT5 XY normal map
 // Used in older Call of Duty games: MW/WaW/MW2/MW3/BO1
 // DXT5 format stores X in alpha channel and Y in green channel
-// This shader reconstructs Z using: Z = sqrt(1 - X² - Y²)
+// X and Y are stored as slopes, so the normal is normalize(X, Y, 1)
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let pixel = textureSample(input_texture, input_sampler, input.tex_coords);
@@ -38,13 +38,11 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let finalY = nY / dist;
     let finalZ = nZ / dist;
 
-    // 4. Pack back to [0,1] range for output )
-    let finalZOutput = select(0.0, sqrt(finalZ) * 0.5 + 0.5, finalZ > 0.0);
-
+    // 4. Pack back to [0,1] range for output
     return vec4<f32>(
         finalX * 0.5 + 0.5,
         finalY * 0.5 + 0.5,
-        finalZOutput,
+        finalZ * 0.5 + 0.5,
         1.0
     );
 }

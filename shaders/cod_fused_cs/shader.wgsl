@@ -21,7 +21,7 @@ var input_sampler: sampler;
 //   GameImageUtil by Philip/Scobalula
 
 const INSULATOR_SPEC_RANGE: f32 = 0.1;
-const MIN_SPECULAR: f32 = 0.21; // 56/255 - clamped to 56/56/56
+const MIN_SPECULAR: f32 = 56.0 / 255.0; // #383838 (0.21 rounded to 54, which BC1/BC3 tints purple)
 
 // Output: Diffuse/Albedo colour map
 @fragment
@@ -52,7 +52,7 @@ fn fs_specular(input: VertexOutput) -> @location(0) vec4<f32> {
     let r = min(pixel.a, INSULATOR_SPEC_RANGE);
 
     // Specular = base reflectance + metal-modulated colour
-    // Clamp each channel: clamp(r + m * pixel, max: 1.0, min: 0.21)
+    // Clamp each channel: clamp(r + m * pixel, max: 1.0, min: 56/255)
     let specular = vec3<f32>(
         clamp(r + m * pixel.r, MIN_SPECULAR, 1.0),
         clamp(r + m * pixel.g, MIN_SPECULAR, 1.0),

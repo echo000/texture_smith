@@ -16,6 +16,16 @@ use texture_smith_core::ImageBuffer;
 use texture_smith_core::types::ParameterControl;
 use texture_smith_core::{ShaderConfig, ShaderParameter};
 
+/// Parse the text typed for a parameter, or `None` if it isn't an allowed value.
+pub fn parse_parameter(parameter: &ShaderParameter, text: &str) -> Option<f32> {
+    text.trim().parse::<f32>().ok().filter(|value| {
+        value.is_finite()
+            && *value >= parameter.min
+            && *value <= parameter.max
+            && (parameter.param_type != "int" || value.fract() == 0.0)
+    })
+}
+
 /// State for the texture converter component with cached image handles
 ///
 /// This struct maintains all component state including:
@@ -152,6 +162,35 @@ impl TextureConverterState {
                     .or_insert_with(|| value.to_string());
             }
         }
+    }
+
+    /// Explain the first text box of the selected shader that holds an invalid value
+    pub fn invalid_parameter_warning(&self) -> Option<String> {
+        let shader = self.get_selected_shader()?;
+        let texts = self.parameter_text_values.get(&shader.shader.name)?;
+        let parameter = shader.parameters.iter().find(|parameter| {
+            texts
+                .get(&parameter.name)
+                .is_some_and(|text| parse_parameter(parameter, text).is_none())
+        })?;
+
+        let kind = if parameter.param_type == "int" {
+            "a whole number"
+        } else {
+            "a number"
+        };
+        Some(format!(
+            "{} must be {kind} from {} to {}",
+            parameter.name, parameter.min, parameter.max
+        ))
+    }
+
+    /// Put a shader's parameters back to their default values
+    pub fn reset_parameters(&mut self, shader: &ShaderConfig) {
+        let name = &shader.shader.name;
+        self.parameter_values.remove(name);
+        self.parameter_text_values.remove(name);
+        self.initialize_parameters(name, &shader.parameters);
     }
 
     /// Update cached handle for an input slot

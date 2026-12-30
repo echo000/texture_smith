@@ -7,6 +7,7 @@
 //! - Result type aliases
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 // ─── Result Type Aliases ────────────────────────────────────────────────────
@@ -254,6 +255,34 @@ pub struct ShaderConfig {
     /// Path to the `shader.wgsl` file on disk (not serialized).
     #[serde(skip)]
     pub shader_path: PathBuf,
+}
+
+impl ShaderConfig {
+    /// Whether this shader creates a texture from scratch instead of processing one.
+    ///
+    /// True when it takes no inputs and has `Width` and `Height` parameters,
+    /// which set the size of the output.
+    pub fn is_generator(&self) -> bool {
+        self.inputs.is_empty()
+            && ["Width", "Height"]
+                .iter()
+                .all(|name| self.parameters.iter().any(|param| param.name == *name))
+    }
+
+    /// Output size of a generator shader, or `None` if this isn't one.
+    pub fn generator_size(&self, values: &HashMap<String, f32>) -> Option<(u32, u32)> {
+        if !self.is_generator() {
+            return None;
+        }
+
+        let size = |name: &str| {
+            let param = self.parameters.iter().find(|param| param.name == name)?;
+            let value = values.get(name).copied().unwrap_or(param.default);
+            Some(value.round().clamp(1.0, 8192.0) as u32)
+        };
+
+        Some((size("Width")?, size("Height")?))
+    }
 }
 
 impl std::fmt::Display for ShaderConfig {
