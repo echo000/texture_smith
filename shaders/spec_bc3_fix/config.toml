@@ -1,0 +1,28 @@
+[shader]
+name = "Spec BC3 Fix + Gloss"
+description = "Shifts a #363636 specular base to #383838 so BC1/BC3 doesn't tint it, and optionally packs gloss into alpha"
+version = "1.0.0"
+
+[[inputs]]
+suffix = "_s"
+description = "Specular map (required)"
+required = true
+
+[[inputs]]
+suffix = "_g"
+description = "Gloss source (optional)"
+required = false
+
+[[parameters]]
+name = "gloss_from_alpha"
+type = "float"
+default = 1.0
+min = 0.0
+max = 1.0
+description = "Gloss Channel (0 = Red, 1 = Alpha)"
+
+[[outputs]]
+entry_point = "fs_main"
+suffix = "_bc3"
+description = "Specular (BC3 safe)"
+format = "Rgba8Unorm"

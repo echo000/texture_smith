@@ -12,7 +12,7 @@ categories = ["graphics", "multimedia::images"]
 [dependencies]
 texture_smith_core = { path = "../texture_smith_core" }
 
-porter-threads = { git = "https://github.com/dtzxporter/porter-lib" }
+porter-threads = { git = "https://github.com/dtzxporter/porter-lib", rev = "d621969fb1129899195174ba3a004428f8045bd8" }
 
 bincode = "2.0.1"
 tracing = "0.1"

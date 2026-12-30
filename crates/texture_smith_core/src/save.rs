@@ -69,6 +69,14 @@ fn save_bc_compressed(
     let (width, height) = buffer.dimensions();
     let rgba_data = buffer.as_raw();
 
+    // BC formats store 4x4 blocks, so other sizes would crash or save a broken file
+    if width % 4 != 0 || height % 4 != 0 {
+        return Err(format!(
+            "{} needs a width and height divisible by 4, but {filename} is {width}x{height}",
+            dds_format.display_name()
+        ));
+    }
+
     let surface = intel_tex_2::RgbaSurface {
         width,
         height,

@@ -24,7 +24,7 @@ var mask_sampler: sampler;
 //   https://www.activision.com/cdn/research/2017_DD_Rendering_of_COD_IW.pdf
 
 const INSULATOR_SPEC_RANGE: f32 = 0.1;
-const MIN_SPECULAR: f32 = 0.21; // 56/255
+const MIN_SPECULAR: f32 = 56.0 / 255.0; // #383838 (0.21 rounded to 54, which BC1/BC3 tints purple)
 
 // Output: Diffuse/Albedo colour map
 @fragment
@@ -56,7 +56,7 @@ fn fs_specular(input: VertexOutput) -> @location(0) vec4<f32> {
     // Base reflectance from mask alpha (capped at insulatorSpecRange)
     let r = min(mask_pixel.a, INSULATOR_SPEC_RANGE);
 
-    // Specular = base reflectance + metal-modulated colour, with minimum of 0.21 per channel
+    // Specular = base reflectance + metal-modulated colour, with minimum of 56/255 per channel
     let specular = vec3<f32>(
         max(r + m * pixel.r, MIN_SPECULAR),
         max(r + m * pixel.g, MIN_SPECULAR),
