@@ -70,7 +70,7 @@ fn save_bc_compressed(
     let rgba_data = buffer.as_raw();
 
     // BC formats store 4x4 blocks, so other sizes would crash or save a broken file
-    if width % 4 != 0 || height % 4 != 0 {
+    if !width.is_multiple_of(4) || !height.is_multiple_of(4) {
         return Err(format!(
             "{} needs a width and height divisible by 4, but {filename} is {width}x{height}",
             dds_format.display_name()

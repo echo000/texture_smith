@@ -358,10 +358,12 @@ impl ImageBuffer {
     }
 
     /// Enumerate all pixels with mutable access
-    pub fn enumerate_pixels_mut(&mut self) -> impl Iterator<Item = (u32, u32, &mut [u8])> {
+    pub fn enumerate_pixels_mut(&mut self) -> impl Iterator<Item = (u32, u32, &mut [u8; 4])> {
         let width = self.width;
         self.data
-            .chunks_exact_mut(4)
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
             .enumerate()
             .map(move |(i, pixel)| {
                 let x = (i as u32) % width;

@@ -367,7 +367,7 @@ fn create_parameters_bind_group(
     }
 
     // Pad to 16-byte alignment
-    while uniform_data.len() % 16 != 0 {
+    while !uniform_data.len().is_multiple_of(16) {
         uniform_data.push(0);
     }
 
